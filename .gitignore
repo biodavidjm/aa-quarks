@@ -3,6 +3,7 @@ notes/
 
 # build output
 dist/
+temp/*
 # generated types
 .astro/
 
@@ -34,3 +35,5 @@ _antigua-web/wget.log
 
 # Material fuente local ya publicado en public/documentos/
 recursos/
+
+*code-workspace
