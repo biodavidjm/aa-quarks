@@ -3,6 +3,7 @@ import { getCollection } from 'astro:content';
 import { Image } from 'astro:assets';
 import Base from '../layouts/Base.astro';
 import CuentaAtras from '../components/CuentaAtras.astro';
+import PortadaNavidad from '../components/PortadaNavidad.astro';
 import { SITE, href, esNovedad } from '../consts';
 
 import fotoFresnedilla from '../assets/fresnedilla/hero-centro.jpg';
@@ -110,6 +111,10 @@ const jsonLd = {
 
 <Base>
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} is:inline />
+
+  <!-- AVISO TEMPORAL: Navidad 2026 en el Planetario (23 y 30 de diciembre).
+       Cuando pase, borra esta línea y el import de PortadaNavidad. -->
+  <PortadaNavidad />
 
   <!-- HERO: eclipse del 12 de agosto de 2026 -->
   <section class="relative overflow-hidden">

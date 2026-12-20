@@ -1,0 +1,724 @@
+---
+/**
+ * AVISO TEMPORAL de portada: actividades de Navidad 2026 en el Planetario.
+ *
+ * Una nube de pequeñas estrellas va formando figuras navideñas (la estrella
+ * de Belén, un árbol, un copo de nieve y una campana) y se aparta al pasar
+ * el ratón o el dedo por encima. Inspirado en la portada de esmed.org.
+ *
+ * Para retirarlo cuando pasen las fechas: quita `<PortadaNavidad />` y su
+ * import en `src/pages/index.astro`. La entrada de Actividades se queda.
+ */
+import { Image } from 'astro:assets';
+import { href } from '../consts';
+import cartel from '../assets/actividades/cartel-navidad-planetario-2026.jpg';
+
+const enlace = href('/actividades/navidad-planetario-2026/');
+
+const datos = [
+  { etiqueta: 'Días', valor: 'Miércoles 23 y 30 de diciembre', nota: 'Vísperas de Nochebuena y Nochevieja' },
+  { etiqueta: 'Pases', valor: '18:00 y 19:00 h', nota: 'Dos pases cada día' },
+  { etiqueta: 'Precio', valor: '4 € por persona', nota: 'Solo en efectivo y con el importe exacto' },
+  { etiqueta: 'Entradas', valor: '20 minutos antes', nota: 'Se recogen en el planetario. Aforo limitado.' },
+];
+---
+
+<section id="navidad" class="relative overflow-hidden border-b border-night-700/50" aria-labelledby="titulo-navidad">
+  <canvas data-lienzo-navidad class="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true"></canvas>
+
+  <div
+    class="relative mx-auto grid max-w-6xl items-center gap-8 px-4 pt-8 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-12 lg:pt-12 lg:pb-16"
+  >
+    <!-- Hueco donde las estrellas dibujan las figuras (el lienzo ocupa toda la sección) -->
+    <div
+      data-zona-figura
+      class="relative order-first mx-auto aspect-[8/7] w-full max-w-lg lg:order-last lg:aspect-square lg:max-w-none"
+      aria-hidden="true"
+    >
+      <div
+        class="pointer-events-none absolute inset-[12%] rounded-full bg-[radial-gradient(closest-side,rgba(124,196,248,0.07),rgba(124,196,248,0.025)_55%,transparent)]"
+      >
+      </div>
+    </div>
+
+    <div class="relative min-w-0">
+      <p class="eyebrow">Navidad 2026 · Planetario de Úbeda</p>
+      <h2 id="titulo-navidad" class="heading mt-4 max-w-xl text-4xl leading-[1.08] sm:text-5xl">
+        Esta Navidad, <span class="text-star-300">mira hacia arriba y verás</span>
+      </h2>
+      <p class="mt-5 max-w-xl text-lg leading-relaxed text-fog-300">
+        Dos tardes de estrellas para los más pequeños: una sesión infantil en el Planetario de
+        Úbeda, en el Hospital de Santiago, recomendada de 5 a 10 años, aunque cualquier persona
+        interesada puede asistir.
+      </p>
+
+      <dl class="mt-7 grid max-w-xl gap-3 sm:grid-cols-2">
+        {
+          datos.map((dato) => (
+            <div class="card px-4 py-3">
+              <dt class="text-xs font-medium tracking-widest text-ice-300 uppercase">{dato.etiqueta}</dt>
+              <dd class="mt-1 font-display text-lg leading-snug font-semibold text-fog-50">{dato.valor}</dd>
+              <dd class="mt-0.5 text-sm leading-snug text-fog-400">{dato.nota}</dd>
+            </div>
+          ))
+        }
+      </dl>
+
+      <div class="mt-8 flex flex-wrap items-center gap-4">
+        <a
+          href={enlace}
+          class="inline-flex items-center gap-2 rounded-xl bg-star-400 px-6 py-3.5 font-display text-lg font-semibold text-night-950 shadow-lg shadow-star-400/20 transition-colors hover:bg-star-300"
+        >
+          Toda la información
+          <svg class="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 10h12m0 0-4.5-4.5M16 10l-4.5 4.5"></path>
+          </svg>
+        </a>
+        <a href={`${enlace}#cartel`} class="group inline-flex items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-night-800/70">
+          <Image
+            src={cartel}
+            alt=""
+            widths={[48, 96]}
+            sizes="48px"
+            class="w-12 rounded-md ring-1 ring-night-600/60"
+          />
+          <span class="font-display font-medium text-star-300 underline decoration-star-400/40 underline-offset-4 group-hover:decoration-star-300">
+            Ver el cartel
+          </span>
+        </a>
+      </div>
+      <p class="mt-6 font-display text-fog-200">¡Os esperamos! Felices fiestas.</p>
+    </div>
+  </div>
+</section>
+
+<script>
+  type Ctx = CanvasRenderingContext2D;
+
+  /** Una parte de una figura: se dibuja en blanco y se rellena de estrellas. */
+  interface Parte {
+    /** Proporción de las estrellas de la figura que caen en esta parte. */
+    peso: number;
+    dibuja: (c: Ctx) => void;
+    /** Tonos de la paleta que pueden tomar sus estrellas. */
+    tonos: number[];
+    /** Posición a lo largo de la estela (0 en la cabeza, 1 al final), para su brillo. */
+    onda?: (x: number, y: number) => number;
+  }
+  interface Figura {
+    /** Solo para reconocerla en el código; no se muestra en la web. */
+    nombre: string;
+    /** Segundos que la figura permanece formada. */
+    duracion: number;
+    partes: Parte[];
+  }
+
+  /** Lado de la caja (en unidades de dibujo) donde se trazan las figuras. */
+  const LADO = 240;
+  /** Blanco, azul hielo, oro claro y ámbar: los colores del tema de la web. */
+  const PALETA = ['#f2f5fb', '#a5d8ff', '#ffd98f', '#f5c163'];
+  const BLANCO = 0;
+  const HIELO = 1;
+  const ORO = 2;
+  const AMBAR = 3;
+
+  // ----------------------------------------------------------------- figuras
+
+  function estrella(c: Ctx, cx: number, cy: number, puntas: number, radios: number[], interior: number) {
+    c.beginPath();
+    for (let i = 0; i < puntas * 2; i++) {
+      const angulo = -Math.PI / 2 + (i * Math.PI) / puntas;
+      const r = i % 2 === 0 ? radios[(i / 2) % radios.length] : interior;
+      const x = cx + Math.cos(angulo) * r;
+      const y = cy + Math.sin(angulo) * r;
+      if (i === 0) c.moveTo(x, y);
+      else c.lineTo(x, y);
+    }
+    c.closePath();
+    c.fill();
+  }
+
+  function circulo(c: Ctx, cx: number, cy: number, r: number) {
+    c.beginPath();
+    c.arc(cx, cy, r, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  function trazo(c: Ctx, ancho: number, puntos: number[]) {
+    c.lineWidth = ancho;
+    c.lineCap = 'round';
+    c.beginPath();
+    c.moveTo(puntos[0], puntos[1]);
+    if (puntos.length === 6) c.quadraticCurveTo(puntos[2], puntos[3], puntos[4], puntos[5]);
+    else c.lineTo(puntos[2], puntos[3]);
+    c.stroke();
+  }
+
+  /* Estrella de Belén: cabeza de ocho puntas arriba a la derecha y estela
+     hacia abajo a la izquierda, como una estrella fugaz. */
+  const CABEZA = { x: 170, y: 66 };
+  const FINAL = { x: 24, y: 210 };
+  const ex = FINAL.x - CABEZA.x;
+  const ey = FINAL.y - CABEZA.y;
+  const largo = Math.hypot(ex, ey);
+  const ux = ex / largo;
+  const uy = ey / largo;
+  const nx = -uy;
+  const ny = ux;
+
+  /** Estela afilada; `separacion` la abre en abanico respecto a la central. */
+  function estela(c: Ctx, separacion: number, anchura: number, alcance: number, curva: number) {
+    const izquierda: number[][] = [];
+    const derecha: number[][] = [];
+    for (let i = 0; i <= 30; i++) {
+      const s = (i / 30) * alcance;
+      const media = anchura * Math.pow(1 - s / alcance, 1.25) + 0.7;
+      const desvio = separacion * (0.25 + s) + Math.sin(Math.PI * s) * curva;
+      const px = CABEZA.x + ex * s + nx * desvio;
+      const py = CABEZA.y + ey * s + ny * desvio;
+      izquierda.push([px + nx * media, py + ny * media]);
+      derecha.push([px - nx * media, py - ny * media]);
+    }
+    c.beginPath();
+    izquierda.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    derecha.reverse().forEach(([x, y]) => c.lineTo(x, y));
+    c.closePath();
+    c.fill();
+  }
+  const ondaEstela = (x: number, y: number) =>
+    Math.min(1, Math.max(0, ((x - CABEZA.x) * ux + (y - CABEZA.y) * uy) / largo));
+
+  const FIGURAS: Figura[] = [
+    {
+      nombre: 'La estrella de Belén',
+      duracion: 7,
+      partes: [
+        { peso: 0.3, tonos: [ORO, AMBAR, BLANCO], dibuja: (c) => estrella(c, CABEZA.x, CABEZA.y, 8, [48, 23], 8) },
+        { peso: 0.08, tonos: [BLANCO, ORO], dibuja: (c) => circulo(c, CABEZA.x, CABEZA.y, 12) },
+        { peso: 0.42, tonos: [BLANCO, BLANCO, HIELO, ORO], onda: ondaEstela, dibuja: (c) => estela(c, 0, 12, 1, 8) },
+        { peso: 0.1, tonos: [HIELO, BLANCO], onda: ondaEstela, dibuja: (c) => estela(c, 20, 2.4, 0.78, 6) },
+        { peso: 0.1, tonos: [HIELO, BLANCO], onda: ondaEstela, dibuja: (c) => estela(c, -20, 2.4, 0.72, 10) },
+      ],
+    },
+    {
+      nombre: 'El árbol de Navidad',
+      duracion: 5.5,
+      partes: [
+        { peso: 0.07, tonos: [ORO, AMBAR], dibuja: (c) => estrella(c, 120, 30, 5, [15], 6.5) },
+        {
+          peso: 0.66,
+          tonos: [HIELO, BLANCO, HIELO],
+          dibuja: (c) => {
+            c.beginPath();
+            for (const [vertice, base, semiancho] of [
+              [46, 98, 40],
+              [74, 150, 62],
+              [108, 200, 86],
+            ]) {
+              c.moveTo(120, vertice);
+              c.lineTo(120 + semiancho, base);
+              c.quadraticCurveTo(120, base + 10, 120 - semiancho, base);
+              c.closePath();
+            }
+            c.fill();
+          },
+        },
+        {
+          peso: 0.09,
+          tonos: [ORO, AMBAR],
+          dibuja: (c) => {
+            trazo(c, 3, [98, 78, 124, 92, 146, 82]);
+            trazo(c, 3, [80, 126, 122, 146, 166, 130]);
+            trazo(c, 3, [60, 176, 118, 198, 184, 178]);
+          },
+        },
+        {
+          peso: 0.1,
+          tonos: [AMBAR, ORO, HIELO],
+          dibuja: (c) => {
+            for (const [x, y] of [
+              [108, 90], [136, 72], [92, 140], [128, 112], [156, 142], [76, 188], [112, 168], [150, 192], [176, 186], [100, 116],
+            ]) {
+              circulo(c, x, y, 4.5);
+            }
+          },
+        },
+        { peso: 0.04, tonos: [AMBAR, BLANCO], dibuja: (c) => c.fillRect(110, 202, 20, 22) },
+      ],
+    },
+    {
+      nombre: 'Un copo de nieve',
+      duracion: 5.5,
+      partes: [
+        {
+          peso: 0.9,
+          tonos: [HIELO, BLANCO, HIELO],
+          dibuja: (c) => {
+            c.translate(120, 120);
+            for (let i = 0; i < 6; i++) {
+              c.rotate(Math.PI / 3);
+              trazo(c, 7, [0, -14, 0, -96]);
+              for (const [d, l] of [
+                [42, 28],
+                [68, 20],
+              ]) {
+                trazo(c, 5, [0, -d, 0.87 * l, -d - 0.5 * l]);
+                trazo(c, 5, [0, -d, -0.87 * l, -d - 0.5 * l]);
+              }
+            }
+          },
+        },
+        {
+          peso: 0.1,
+          tonos: [BLANCO, ORO],
+          dibuja: (c) => {
+            c.lineWidth = 5;
+            c.beginPath();
+            for (let i = 0; i <= 6; i++) {
+              const a = (i * Math.PI) / 3 + Math.PI / 6;
+              const x = 120 + Math.cos(a) * 16;
+              const y = 120 + Math.sin(a) * 16;
+              if (i === 0) c.moveTo(x, y);
+              else c.lineTo(x, y);
+            }
+            c.stroke();
+          },
+        },
+      ],
+    },
+    {
+      nombre: 'La campana de Navidad',
+      duracion: 5.5,
+      partes: [
+        {
+          peso: 0.72,
+          tonos: [ORO, AMBAR, BLANCO, ORO],
+          dibuja: (c) => {
+            c.beginPath();
+            c.moveTo(120, 52);
+            c.bezierCurveTo(90, 52, 80, 80, 78, 116);
+            c.bezierCurveTo(76, 150, 66, 166, 48, 180);
+            c.lineTo(192, 180);
+            c.bezierCurveTo(174, 166, 164, 150, 162, 116);
+            c.bezierCurveTo(160, 80, 150, 52, 120, 52);
+            c.closePath();
+            c.fill();
+            c.beginPath();
+            c.roundRect(42, 176, 156, 14, 7);
+            c.fill();
+          },
+        },
+        { peso: 0.06, tonos: [AMBAR, ORO], dibuja: (c) => circulo(c, 120, 204, 11) },
+        {
+          peso: 0.06,
+          tonos: [ORO, BLANCO],
+          dibuja: (c) => {
+            c.lineWidth = 5;
+            c.beginPath();
+            c.arc(120, 42, 9, 0, Math.PI * 2);
+            c.stroke();
+          },
+        },
+        {
+          peso: 0.16,
+          tonos: [BLANCO, HIELO],
+          dibuja: (c) => {
+            c.lineWidth = 3.5;
+            c.lineCap = 'round';
+            for (const r of [96, 112]) {
+              c.beginPath();
+              c.arc(120, 130, r, Math.PI * 1.08, Math.PI * 1.22);
+              c.stroke();
+              c.beginPath();
+              c.arc(120, 130, r, -Math.PI * 0.22, -Math.PI * 0.08);
+              c.stroke();
+            }
+          },
+        },
+      ],
+    },
+  ];
+
+  // --------------------------------------------------------------- muestreo
+
+  interface Punto {
+    x: number;
+    y: number;
+    tono: number;
+    onda: number;
+  }
+
+  /** Reparte `total` estrellas al azar dentro de las partes de una figura. */
+  function muestrea(figura: Figura, total: number): Punto[] {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = lienzo.height = LADO;
+    const c = lienzo.getContext('2d', { willReadFrequently: true })!;
+    const pesoTotal = figura.partes.reduce((suma, parte) => suma + parte.peso, 0);
+    const puntos: Punto[] = [];
+
+    figura.partes.forEach((parte, k) => {
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, LADO, LADO);
+      c.fillStyle = c.strokeStyle = '#fff';
+      c.save();
+      parte.dibuja(c);
+      c.restore();
+      const { data } = c.getImageData(0, 0, LADO, LADO);
+      const huecos: number[] = [];
+      for (let y = 0; y < LADO; y++) {
+        for (let x = 0; x < LADO; x++) if (data[(y * LADO + x) * 4 + 3] > 128) huecos.push(x, y);
+      }
+      const n =
+        k === figura.partes.length - 1 ? total - puntos.length : Math.round((total * parte.peso) / pesoTotal);
+      const disponibles = huecos.length / 2;
+      for (let i = 0; i < n && disponibles > 0; i++) {
+        const j = Math.floor(Math.random() * disponibles) * 2;
+        const x = huecos[j] + Math.random();
+        const y = huecos[j + 1] + Math.random();
+        puntos.push({
+          x: x / LADO,
+          y: y / LADO,
+          tono: parte.tonos[Math.floor(Math.random() * parte.tonos.length)],
+          onda: parte.onda ? parte.onda(x, y) : -1,
+        });
+      }
+    });
+
+    // Barajadas, cada estrella viaja a un sitio distinto en cada figura.
+    for (let i = puntos.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [puntos[i], puntos[j]] = [puntos[j], puntos[i]];
+    }
+    return puntos;
+  }
+
+  // -------------------------------------------------------------- animación
+
+  /** Punto al azar (0–1) dentro de una elipse, para que la nube no tenga esquinas. */
+  function puntoEnNube(): [number, number] {
+    const r = Math.sqrt(Math.random()) * 0.5;
+    const a = Math.random() * Math.PI * 2;
+    return [0.5 + Math.cos(a) * r, 0.5 + Math.sin(a) * r];
+  }
+
+  function iniciar(seccion: HTMLElement) {
+    const lienzo = seccion.querySelector<HTMLCanvasElement>('[data-lienzo-navidad]');
+    const zona = seccion.querySelector<HTMLElement>('[data-zona-figura]');
+    const ctx = lienzo?.getContext('2d');
+    if (!lienzo || !zona || !ctx) return;
+
+    const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    // Tamaños en píxeles del lienzo (ya multiplicados por dpr).
+    let W = 0;
+    let H = 0;
+    let caja = { x: 0, y: 0, lado: 0 }; // dónde se dibuja la figura
+    let nube = { x: 0, y: 0, w: 0, h: 0 }; // por dónde se dispersan entre figuras
+
+    function medir() {
+      const rs = seccion.getBoundingClientRect();
+      const rz = zona!.getBoundingClientRect();
+      W = Math.round(rs.width * dpr);
+      H = Math.round(rs.height * dpr);
+      lienzo!.width = W;
+      lienzo!.height = H;
+      const zx = (rz.left - rs.left) * dpr;
+      const zy = (rz.top - rs.top) * dpr;
+      const zw = rz.width * dpr;
+      const zh = rz.height * dpr;
+      const lado = Math.min(zw, zh) * 0.94;
+      caja = { x: zx + (zw - lado) / 2, y: zy + (zh - lado) / 2, lado };
+      const margen = Math.max(zw, zh) * 0.15;
+      nube = {
+        x: Math.max(0, zx - margen),
+        y: Math.max(0, zy - margen),
+        w: Math.min(W, zx + zw + margen) - Math.max(0, zx - margen),
+        h: Math.min(H, zy + zh + margen) - Math.max(0, zy - margen),
+      };
+    }
+    medir();
+
+    // Estrellas de las figuras (NF) y estrellas de fondo que no forman figura (NB).
+    const areaZona = (caja.lado / dpr) ** 2;
+    const NF = Math.round(Math.min(2600, Math.max(900, areaZona / 110)));
+    const NB = Math.round(Math.min(260, Math.max(80, (W * H) / (dpr * dpr) / 7000)));
+    const N = NF + NB;
+
+    const formas = FIGURAS.map((figura) => muestrea(figura, NF));
+
+    const x = new Float32Array(N);
+    const y = new Float32Array(N);
+    const vx = new Float32Array(N);
+    const vy = new Float32Array(N);
+    const tx = new Float32Array(N); // destino normalizado (0–1) dentro de la caja o la nube
+    const ty = new Float32Array(N);
+    const tam = new Float32Array(N);
+    const luz = new Float32Array(N);
+    const fase = new Float32Array(N);
+    const ritmo = new Float32Array(N);
+    const rigidez = new Float32Array(N);
+    const onda = new Float32Array(N);
+    const tono = new Uint8Array(N);
+
+    for (let i = 0; i < N; i++) {
+      const fondo = i >= NF;
+      const grande = Math.random() < 0.06;
+      tam[i] = (fondo ? 0.45 + Math.random() * 0.7 : grande ? 1.5 + Math.random() * 0.8 : 0.55 + Math.random() * 0.75) * dpr;
+      luz[i] = fondo ? 0.25 + Math.random() * 0.4 : 0.55 + Math.random() * 0.45;
+      fase[i] = Math.random() * Math.PI * 2;
+      ritmo[i] = 0.6 + Math.random() * 2.2;
+      rigidez[i] = 0.006 + Math.random() * 0.006;
+      onda[i] = -1;
+      tono[i] = Math.random() < 0.8 ? BLANCO : HIELO;
+      // Todo empieza como una nube dispersa (y el fondo, repartido por la sección).
+      if (fondo) {
+        tx[i] = Math.random();
+        ty[i] = Math.random();
+        x[i] = tx[i] * W;
+        y[i] = ty[i] * H;
+      } else {
+        [tx[i], ty[i]] = puntoEnNube();
+        x[i] = nube.x + tx[i] * nube.w;
+        y[i] = nube.y + ty[i] * nube.h;
+      }
+    }
+
+    let figura = 0;
+    let formada = false; // false = nube dispersa entre dos figuras
+    let reloj = 0; // segundos en el estado actual
+    let t = 0;
+
+    function forma(indice: number) {
+      figura = indice;
+      formada = true;
+      reloj = 0;
+      const puntos = formas[indice];
+      for (let i = 0; i < NF; i++) {
+        const p = puntos[i % puntos.length];
+        tx[i] = p.x;
+        ty[i] = p.y;
+        tono[i] = p.tono;
+        onda[i] = p.onda;
+      }
+    }
+
+    function dispersa() {
+      formada = false;
+      reloj = 0;
+      for (let i = 0; i < NF; i++) {
+        [tx[i], ty[i]] = puntoEnNube();
+        onda[i] = -1;
+        // Un pequeño empujón para que la nube se arremoline.
+        vx[i] += (Math.random() - 0.5) * 3 * dpr;
+        vy[i] += (Math.random() - 0.5) * 3 * dpr;
+      }
+    }
+
+    // Puntero (ratón o dedo), en píxeles del lienzo.
+    let puntero: { x: number; y: number; vx: number; vy: number } | null = null;
+    const RADIO = 85 * dpr;
+    function mueve(e: PointerEvent) {
+      const r = seccion.getBoundingClientRect();
+      const px = (e.clientX - r.left) * dpr;
+      const py = (e.clientY - r.top) * dpr;
+      puntero = puntero ? { x: px, y: py, vx: px - puntero.x, vy: py - puntero.y } : { x: px, y: py, vx: 0, vy: 0 };
+    }
+    const suelta = () => (puntero = null);
+
+    // Estrellas fugaces de verdad, que cruzan de vez en cuando.
+    const fugaces: { x: number; y: number; vx: number; vy: number; vida: number; total: number; largo: number }[] = [];
+    let proximaFugaz = 1.5;
+    function lanzaFugaz() {
+      const angulo = Math.PI * (0.68 + Math.random() * 0.14); // hacia abajo a la izquierda
+      const v = (7 + Math.random() * 6) * dpr;
+      const total = 0.7 + Math.random() * 0.5;
+      fugaces.push({
+        x: W * (0.25 + Math.random() * 0.75),
+        y: H * Math.random() * 0.45,
+        vx: Math.cos(angulo) * v,
+        vy: Math.sin(angulo) * v,
+        vida: total,
+        total,
+        largo: (70 + Math.random() * 90) * dpr,
+      });
+    }
+
+    function paso(f: number, dt: number) {
+      t += dt;
+      reloj += dt;
+      if (formada && reloj > FIGURAS[figura].duracion) dispersa();
+      else if (!formada && reloj > 1.3) forma((figura + 1) % FIGURAS.length);
+
+      const amortiguacion = Math.pow(0.84, f);
+      for (let i = 0; i < N; i++) {
+        let dx: number;
+        let dy: number;
+        if (i >= NF) {
+          dx = tx[i] * W;
+          dy = ty[i] * H;
+        } else if (formada) {
+          dx = caja.x + tx[i] * caja.lado + Math.sin(t * 0.9 + fase[i]) * 0.7 * dpr;
+          dy = caja.y + ty[i] * caja.lado + Math.cos(t * 0.8 + fase[i]) * 0.7 * dpr;
+        } else {
+          dx = nube.x + tx[i] * nube.w;
+          dy = nube.y + ty[i] * nube.h;
+        }
+        let ax = (dx - x[i]) * rigidez[i];
+        let ay = (dy - y[i]) * rigidez[i];
+        if (puntero) {
+          const rx = x[i] - puntero.x;
+          const ry = y[i] - puntero.y;
+          const d2 = rx * rx + ry * ry;
+          if (d2 < RADIO * RADIO && d2 > 0.01) {
+            const d = Math.sqrt(d2);
+            const fuerza = (1 - d / RADIO) ** 2;
+            ax += (rx / d) * fuerza * 1.8 * dpr + puntero.vx * fuerza * 0.06;
+            ay += (ry / d) * fuerza * 1.8 * dpr + puntero.vy * fuerza * 0.06;
+          }
+        }
+        vx[i] = (vx[i] + ax * f) * amortiguacion;
+        vy[i] = (vy[i] + ay * f) * amortiguacion;
+        x[i] += vx[i] * f;
+        y[i] += vy[i] * f;
+      }
+      if (puntero) {
+        puntero.vx *= 0.8;
+        puntero.vy *= 0.8;
+      }
+
+      proximaFugaz -= dt;
+      if (proximaFugaz <= 0) {
+        lanzaFugaz();
+        proximaFugaz = 2.5 + Math.random() * 4;
+      }
+      for (const fugaz of fugaces) {
+        fugaz.x += fugaz.vx * f;
+        fugaz.y += fugaz.vy * f;
+        fugaz.vida -= dt;
+      }
+      for (let k = fugaces.length - 1; k >= 0; k--) if (fugaces[k].vida <= 0) fugaces.splice(k, 1);
+    }
+
+    function pinta() {
+      ctx!.clearRect(0, 0, W, H);
+      ctx!.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < N; i++) {
+        let alfa = luz[i] * (0.62 + 0.38 * Math.sin(t * ritmo[i] + fase[i]));
+        // En la estela, un pulso de brillo baja de la cabeza a la cola.
+        if (formada && onda[i] >= 0) alfa *= (1 - 0.6 * onda[i]) * (0.65 + 0.35 * Math.sin(t * 4 - onda[i] * 14));
+        ctx!.globalAlpha = Math.min(1, alfa);
+        const color = PALETA[tono[i]];
+        const r = tam[i];
+        const velocidad = Math.abs(vx[i]) + Math.abs(vy[i]);
+        if (velocidad > 2.2 * dpr) {
+          // Las que viajan rápido dejan un trazo corto, como pequeñas estrellas fugaces.
+          const rastro = Math.min(1.4, (5 * dpr) / velocidad);
+          ctx!.globalAlpha = Math.min(1, alfa) * 0.75;
+          ctx!.strokeStyle = color;
+          ctx!.lineWidth = r * 1.1;
+          ctx!.beginPath();
+          ctx!.moveTo(x[i] - vx[i] * rastro, y[i] - vy[i] * rastro);
+          ctx!.lineTo(x[i], y[i]);
+          ctx!.stroke();
+        } else if (r < 0.8 * dpr) {
+          ctx!.fillStyle = color;
+          ctx!.fillRect(x[i] - r, y[i] - r, r * 2, r * 2);
+        } else {
+          ctx!.fillStyle = color;
+          ctx!.beginPath();
+          ctx!.arc(x[i], y[i], r, 0, Math.PI * 2);
+          ctx!.fill();
+          if (r < 1.5 * dpr) continue;
+          ctx!.globalAlpha = Math.min(1, alfa) * 0.16;
+          ctx!.beginPath();
+          ctx!.arc(x[i], y[i], r * 3.2, 0, Math.PI * 2);
+          ctx!.fill();
+        }
+      }
+      ctx!.lineCap = 'round';
+      for (const fugaz of fugaces) {
+        const v = Math.hypot(fugaz.vx, fugaz.vy);
+        const colaX = fugaz.x - (fugaz.vx / v) * fugaz.largo;
+        const colaY = fugaz.y - (fugaz.vy / v) * fugaz.largo;
+        const degradado = ctx!.createLinearGradient(fugaz.x, fugaz.y, colaX, colaY);
+        degradado.addColorStop(0, 'rgba(255, 240, 210, 0.9)');
+        degradado.addColorStop(1, 'rgba(165, 216, 255, 0)');
+        ctx!.globalAlpha = Math.sin((fugaz.vida / fugaz.total) * Math.PI);
+        ctx!.strokeStyle = degradado;
+        ctx!.lineWidth = 1.4 * dpr;
+        ctx!.beginPath();
+        ctx!.moveTo(fugaz.x, fugaz.y);
+        ctx!.lineTo(colaX, colaY);
+        ctx!.stroke();
+      }
+      ctx!.globalAlpha = 1;
+      ctx!.globalCompositeOperation = 'source-over';
+    }
+
+    // Con «reducir movimiento» activado: la estrella de Belén quieta, sin animación.
+    function pintaQuieta() {
+      formada = true;
+      const puntos = formas[0];
+      for (let i = 0; i < NF; i++) {
+        const p = puntos[i % puntos.length];
+        x[i] = caja.x + p.x * caja.lado;
+        y[i] = caja.y + p.y * caja.lado;
+        tono[i] = p.tono;
+        onda[i] = p.onda;
+        vx[i] = vy[i] = 0;
+      }
+      for (let i = NF; i < N; i++) {
+        x[i] = tx[i] * W;
+        y[i] = ty[i] * H;
+      }
+      t = 1;
+      pinta();
+    }
+
+    new ResizeObserver(() => {
+      medir();
+      if (reducido) pintaQuieta();
+    }).observe(seccion);
+
+    if (reducido) {
+      pintaQuieta();
+      return;
+    }
+
+    seccion.addEventListener('pointermove', mueve, { passive: true });
+    seccion.addEventListener('pointerdown', mueve, { passive: true });
+    seccion.addEventListener('pointerleave', suelta);
+    seccion.addEventListener('pointercancel', suelta);
+    seccion.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'mouse') suelta();
+    });
+
+    // Solo se anima mientras la sección está a la vista.
+    let animando = false;
+    let marco = 0;
+    let anterior = 0;
+    function bucle(ahora: number) {
+      const dt = Math.min((ahora - anterior) / 1000, 0.05);
+      anterior = ahora;
+      paso(dt * 60, dt);
+      pinta();
+      marco = requestAnimationFrame(bucle);
+    }
+    new IntersectionObserver(([entrada]) => {
+      if (entrada.isIntersecting && !animando) {
+        animando = true;
+        anterior = performance.now();
+        marco = requestAnimationFrame(bucle);
+      } else if (!entrada.isIntersecting && animando) {
+        animando = false;
+        cancelAnimationFrame(marco);
+      }
+    }).observe(seccion);
+
+    // La primera figura se forma nada más cargar, desde la nube.
+    setTimeout(() => forma(0), 250);
+  }
+
+  document.querySelectorAll<HTMLElement>('#navidad').forEach(iniciar);
+</script>
